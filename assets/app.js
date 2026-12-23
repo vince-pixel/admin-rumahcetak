@@ -472,7 +472,10 @@ const DEF_PROMO={active:false,label:'Promo',long:'',short:'',href:'#paket',link:
 function vPromo(){
   if(!S.t2){$('#view').innerHTML='<div class="card"><h3>Jalankan SQL Tahap 2</h3><p>Jalankan <code>sql/schema-tahap2.sql</code> lalu <code>sql/import-tahap2.sql</code> di Supabase SQL Editor, lalu muat ulang.</p></div>';return}
   const P={...DEF_PROMO,...(S.settings.promo||{})},K={min:100,hemat:1650,biasa:2000,...(S.settings.fisik||{})},BD=S.settings.bundles||[],CA=calcState();
-  $('#view').innerHTML=`<div class="card"><h3>Bar promo di atas web</h3><form id="pf">
+  const today=iso(new Date()),expired=P.end&&P.end<today,notYet=P.start&&P.start>today;
+  $('#view').innerHTML=`<div class="card"><h3>Bar promo di atas web</h3>
+   ${expired?`<p class="err">Promo ini sudah berakhir pada ${esc(P.end)} dan tidak tampil di web. Perbarui tanggalnya atau matikan sakelarnya.</p>`:notYet?`<p class="hint">Promo terjadwal mulai ${esc(P.start)}; belum tampil di web.</p>`:''}
+   <form id="pf">
    <label class="sw"><input id="pa" type="checkbox" ${P.active?'checked':''} style="width:auto;min-height:0"> Tampilkan bar promo</label>
    <div class="row2"><div><label>Label</label><input id="pl" value="${esc(P.label)}"></div><div><label>Teks tombol</label><input id="pk" value="${esc(P.link)}"></div></div>
    <label>Teks panjang (desktop). Tebalkan dengan **kata**</label><input id="pg" value="${esc(P.long)}"><label>Teks pendek (HP)</label><input id="ps" value="${esc(P.short)}">
@@ -495,6 +498,8 @@ function vPromo(){
   $('#phm').onchange=e=>{hm=e.target.value;hv=hm==='section'?'#paket':hm==='page'?PAGES[0][0]:hm==='wa'?'Halo, saya mau klaim promo':'';drawDest()};
   ['pl','pg','pk'].forEach(i=>$('#'+i).addEventListener('input',pvw));drawDest();
   $('#pf').onsubmit=async e=>{e.preventDefault();let href=hv;if(hm==='wa')href='wa:'+(hv||'Halo');else if(hm==='link'&&!/^https:\/\/\S+$/.test(hv))return toast('Alamat link harus diawali https://');
+    if($('#p1').value&&$('#p2').value&&$('#p2').value<$('#p1').value)return toast('Tanggal selesai tidak boleh sebelum tanggal mulai.');
+    if($('#pa').checked&&$('#p2').value&&$('#p2').value<today)return toast('Promo sudah kedaluwarsa. Perbarui tanggal selesai atau matikan sakelarnya.');
     await saveSet('promo',{active:$('#pa').checked,label:$('#pl').value.trim(),long:$('#pg').value.trim(),short:$('#ps').value.trim(),href:href||'#paket',link:$('#pk').value.trim()||'Lihat',start:$('#p1').value,end:$('#p2').value})};
   priceWire(K,CA);
   $('#ab').onclick=()=>bundleForm();
