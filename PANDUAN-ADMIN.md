@@ -21,7 +21,7 @@ Panel ini belum saya uji dengan Supabase asli, hanya dengan simulasi. Uji pertam
 2. Isi `assets/config.js`. Jangan pernah memakai kunci `service_role`.
 3. Buat repo GitHub baru `rumah-cetak-admin`, unggah **isi** zip ini (bukan zip-nya), lalu Settings → Pages → main / root.
 4. DNS: buat record **CNAME** `admin` mengarah ke `vince-pixel.github.io`. File `CNAME` sudah berisi `admin.rumahcetak.my.id`. Centang Enforce HTTPS setelah aktif.
-5. Di Supabase **Authentication → URL Configuration**, isi Site URL dengan `https://admin.rumahcetak.my.id`.
+5. Di Supabase **Authentication → URL Configuration**, isi Site URL dengan `https://admin.rumahcetak.my.id` dan tambahkan alamat yang sama ke **Redirect URLs**. Tanpa ini tautan "Lupa kata sandi" dari email tidak akan kembali ke panel.
 
 ## 4. Hubungkan web utama (rumahcetak-v9)
 Di `assets/data.js` isi `sb:{url:"…",key:"…"}` dengan Project URL dan kunci anon yang sama, lalu unggah ke repo web utama.
