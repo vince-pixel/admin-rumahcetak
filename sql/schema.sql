@@ -3,9 +3,11 @@
 
 create table if not exists admins (user_id uuid primary key references auth.users(id) on delete cascade);
 
+-- Admin wajib lolos MFA: sesi kata sandi saja (aal1) tidak cukup, harus aal2.
 create or replace function is_admin() returns boolean
 language sql stable security definer set search_path = public as
-$$ select exists (select 1 from admins where user_id = auth.uid()) $$;
+$$ select coalesce(auth.jwt() ->> 'aal', '') = 'aal2'
+     and exists (select 1 from admins where user_id = auth.uid()) $$;
 
 create table if not exists categories (
   id text primary key, name text not null, descr text default '', sort int default 0, active boolean default true);
