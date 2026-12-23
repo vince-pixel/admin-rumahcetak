@@ -102,15 +102,31 @@ async function logout(){await sb.auth.signOut();location.hash='';boot()}
 /* ---------- DATA ---------- */
 const DEFB={name:'Rumah Cetak',tagline:'Cetak rapi, undangan berkesan.',address:'',wa:'',email:'',ig:'',banks:[],note:'Terima kasih telah mempercayakan pesanan Anda kepada Rumah Cetak.'};
 const biz=()=>({...DEFB,...(S.settings.biz||{})});
+/* Ambil semua baris per 1000 (batas bawaan API) agar data lama tidak
+   terpotong diam-diam saat pesanan sudah banyak. */
+async function fetchAll(t,order){
+  const out=[];let from=0;
+  for(;;){
+    let r=sb.from(t).select('*');
+    (order||[]).forEach(([col,asc])=>{r=r.order(col,{ascending:!!asc})});
+    const {data,error}=await r.range(from,from+999);
+    if(error)return{data:null,error};
+    out.push(...(data||[]));
+    if(!data||data.length<1000)break;
+    from+=1000;
+  }
+  return{data:out,error:null};
+}
 async function loadAll(){
-  const q=(t,o)=>{let r=sb.from(t).select('*');if(o)r=r.order(o[0],{ascending:!!o[1]});return r};
-  const [o,p,c,r,ex,st,pay,ck,gl,vr]=await Promise.all([q('orders',['created_at',0]),
-    sb.from('products').select('*').order('cat').order('sort').order('id'),q('categories',['sort',1]),q('reviews',['created_at',0]),
-    q('expenses',['date',0]),q('settings'),q('payments',['date',1]),sb.from('product_clicks').select('product,day').gte('day',iso(addD(new Date(),-30))),q('gallery_items',['sort',1]),sb.from('site_versions').select('id,label,value,created_at').order('created_at',{ascending:false}).limit(20)]);
+  const [o,p,c,r,ex,st,pay,ck,gl,vr]=await Promise.all([fetchAll('orders',[['created_at',0]]),
+    sb.from('products').select('*').order('cat').order('sort').order('id'),fetchAll('categories',[['sort',1]]),fetchAll('reviews',[['created_at',0]]),
+    fetchAll('expenses',[['date',0]]),fetchAll('settings'),fetchAll('payments',[['date',1]]),sb.from('product_clicks').select('product,day').gte('day',iso(addD(new Date(),-30))),fetchAll('gallery_items',[['sort',1]]),sb.from('site_versions').select('id,label,value,created_at').order('created_at',{ascending:false}).limit(20)]);
   const bad=[o,p,c,r].find(x=>x.error);if(bad)toast('Gagal memuat: '+bad.error.message);
-  S.orders=o.data||[];S.products=p.data||[];S.cats=c.data||[];S.reviews=r.data||[];
-  S.expenses=ex.error?[]:(ex.data||[]);S.settings={};(st.data||[]).forEach(x=>S.settings[x.key]=x.value);S.t2=!ex.error&&!st.error;
-  S.payments=pay.error?[]:(pay.data||[]);S.t3=!pay.error;S.clicks=ck.error?[]:(ck.data||[]);S.gallery=gl.error?[]:(gl.data||[]);S.t4=!gl.error&&!vr.error;S.versions=vr.error?[]:(vr.data||[]);S.t6=!S.products.length||('unit' in S.products[0]);
+  /* Gagal muat tidak boleh mengosongkan data yang sudah tampil,
+     agar simpan berikutnya tidak menimpa data asli. */
+  if(!o.error)S.orders=o.data||[];if(!p.error)S.products=p.data||[];if(!c.error)S.cats=c.data||[];if(!r.error)S.reviews=r.data||[];
+  if(!ex.error)S.expenses=ex.data||[];if(!st.error){S.settings={};(st.data||[]).forEach(x=>S.settings[x.key]=x.value)}S.t2=!ex.error&&!st.error;
+  if(!pay.error)S.payments=pay.data||[];S.t3=!pay.error;S.clicks=ck.error?S.clicks:(ck.data||[]);if(!gl.error)S.gallery=gl.data||[];S.t4=!gl.error&&!vr.error;if(!vr.error)S.versions=vr.data||[];S.t6=!S.products.length||('unit' in S.products[0]);
 }
 const paidOf=o=>S.t3?S.payments.filter(p=>p.order_id===o.id).reduce((s,p)=>s+(+p.amount||0),0):(+o.dp||0);
 const sisaOf=o=>Math.max(0,(+o.price||0)-paidOf(o));
@@ -771,7 +787,7 @@ function vSettings(){
    <form id="pwf" style="margin-top:.8rem"><div class="card"><h3>Keamanan akun: ganti kata sandi</h3><p style="color:var(--mut);margin:.2rem 0">Kata sandi baru minimal 8 karakter. Setelah diganti Anda akan diminta memasukkan kode authenticator lagi.</p>
    <div class="row3"><div><label for="pwc">Kata sandi sekarang</label><input id="pwc" type="password" autocomplete="current-password" required></div><div><label for="pwn">Kata sandi baru</label><input id="pwn" type="password" autocomplete="new-password" minlength="8" required></div><div><label for="pwn2">Ulangi kata sandi baru</label><input id="pwn2" type="password" autocomplete="new-password" minlength="8" required></div></div>
    <div class="err" id="pwer"></div><div class="acts"><button class="btn">Ganti kata sandi</button></div></div></form>
-   <div class="card" style="margin-top:.8rem"><h3>Backup data</h3><p style="color:var(--mut)">Paket gratis Supabase tidak punya backup otomatis. Unduh minimal seminggu sekali dan simpan di Google Drive Anda. File berisi data pelanggan, jadi jangan dibagikan.</p><button class="btn" id="bk">Unduh semua data (.json)</button></div>`;
+   <div class="card" style="margin-top:.8rem"><h3>Backup data</h3><p style="color:var(--mut)">Paket gratis Supabase tidak punya backup otomatis. Unduh minimal seminggu sekali dan simpan di Google Drive Anda. File berisi data pelanggan, jadi jangan dibagikan. Backup mengambil data terbaru langsung dari database, termasuk galeri, ulasan, dan riwayat versi situs.</p><div class="acts" style="justify-content:flex-start"><button class="btn" id="bk">Unduh semua data (.json)</button><label class="btn sec" for="rs" style="cursor:pointer">Pulihkan dari file backup</label><input id="rs" type="file" accept="application/json,.json" hidden></div><div class="err" id="bker"></div></div>`;
   const rows=()=>[...document.querySelectorAll('#bks [data-bk]')].map(r=>({bank:$('.bb',r).value.trim(),no:$('.bn',r).value.trim(),an:$('.ba',r).value.trim()}));
   const redraw=a=>{$('#bks').innerHTML=a.map(bankRow).join('');wire()};
   const wire=()=>document.querySelectorAll('#bks [data-rm]').forEach(b=>b.onclick=()=>{const a=rows();a.splice(+b.dataset.rm,1);redraw(a)});
@@ -792,7 +808,30 @@ function vSettings(){
     const {error}=await sb.auth.updateUser({password:$('#pwn').value});
     if(error){toast('Gagal ganti kata sandi: '+error.message);boot();return}
     toast('Kata sandi diganti. Masukkan kode authenticator untuk lanjut.');boot()};
-  $('#bk').onclick=()=>{saveBlob(new Blob([JSON.stringify({dibuat:new Date().toISOString(),categories:S.cats,products:S.products,orders:S.orders,payments:S.payments,reviews:S.reviews,expenses:S.expenses,settings:S.settings},null,1)],{type:'application/json'}),'rumahcetak-backup-'+iso(new Date())+'.json')};
+  const BK_TABLES=['categories','products','orders','payments','reviews','expenses','gallery_items','product_clicks','site_versions','settings'];
+  $('#bk').onclick=async()=>{const er=$('#bker');er.textContent='Mengambil data terbaru…';
+    const out={dibuat:new Date().toISOString(),versi:2};
+    for(const t of BK_TABLES){const r=await fetchAll(t);if(r.error){er.textContent='Backup gagal pada tabel '+t+': '+r.error.message;return}out[t]=r.data}
+    er.textContent='';saveBlob(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}),'rumahcetak-backup-'+iso(new Date())+'.json');
+    toast('Backup lengkap diunduh ('+BK_TABLES.map(t=>t+' '+(out[t]||[]).length).join(', ')+')')};
+  $('#rs').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;const er=$('#bker');er.textContent='';
+    let d;try{d=JSON.parse(await f.text())}catch(_){er.textContent='File tidak terbaca sebagai JSON.';return}
+    const tables=BK_TABLES.filter(t=>Array.isArray(d[t]));
+    if(!tables.length){er.textContent='File ini bukan backup Rumah Cetak.';return}
+    const ringkas=tables.map(t=>t+' '+d[t].length).join(', ');
+    if(!confirm('Pulihkan backup ini?\n\nIsi: '+ringkas+'.\n\nData dengan id yang sama akan ditimpa isi backup, data yang sempat terhapus akan kembali. Data yang tidak ada di file tidak dihapus. Unduh backup terbaru dulu sebelum melanjutkan.'))return;
+    er.textContent='Memulihkan…';
+    /* Urutan aman relasi: kategori sebelum produk, pesanan sebelum pembayaran. */
+    const order=['settings','categories','products','orders','payments','reviews','expenses','gallery_items','site_versions','product_clicks'];
+    const gagal=[];
+    for(const t of order){if(!Array.isArray(d[t])||!d[t].length)continue;
+      for(let i=0;i<d[t].length;i+=500){
+        const chunk=d[t].slice(i,i+500);
+        const r=t==='product_clicks'?await sb.from(t).insert(chunk):await sb.from(t).upsert(chunk);
+        if(r.error){gagal.push(t+': '+r.error.message);break}}}
+    await loadAll();route();
+    if(gagal.length)er.textContent='Sebagian gagal dipulihkan — '+gagal.join(' | ');
+    else toast('Backup berhasil dipulihkan')};
 }
 
 sb.auth.onAuthStateChange(ev=>{
