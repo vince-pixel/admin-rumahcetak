@@ -21,6 +21,7 @@ let S={view:'dashboard',orders:[],products:[],cats:[],reviews:[],expenses:[],set
 /* ---------- AUTH ---------- */
 function authShell(inner){root.innerHTML=`<div class="auth"><div class="card"><div class="brand"><img src="assets/icons/logo.svg" alt="">Rumah Cetak</div>${inner}</div></div>`}
 async function boot(){
+  if(RECOVERY)return newPasswordView();
   const {data:{session}}=await sb.auth.getSession();
   if(!session)return loginView();
   const {data:a}=await sb.auth.mfa.getAuthenticatorAssuranceLevel();
@@ -30,14 +31,44 @@ async function boot(){
   if(!adm){authShell(`<h1>Akses ditolak</h1><p>Akun <b>${esc(session.user.email)}</b> belum terdaftar sebagai admin, atau aturan akses tabel admins belum dipasang. Lihat bagian Troubleshooting di PANDUAN-ADMIN.md.</p><button class="btn sec" id="lo">Keluar</button>`);$('#lo').onclick=logout;return}
   await loadAll();shell();
 }
-function loginView(){
+let RECOVERY=false;
+function loginView(msg){
   authShell(`<h1>Panel Admin</h1><p>Masuk untuk mengelola pesanan dan produk.</p>
+  ${msg?`<p style="color:var(--ok,#1a7f37)">${esc(msg)}</p>`:''}
   <form id="f"><label for="e">Email</label><input id="e" type="email" autocomplete="username" required>
   <label for="p">Kata sandi</label><input id="p" type="password" autocomplete="current-password" required>
-  <div class="err" id="er"></div><button class="btn" style="width:100%;justify-content:center;margin-top:.5rem">Masuk</button></form>`);
+  <div class="err" id="er"></div><button class="btn" style="width:100%;justify-content:center;margin-top:.5rem">Masuk</button></form>
+  <p style="margin-top:.8rem"><a href="#" id="fp">Lupa kata sandi?</a></p>`);
+  $('#fp').onclick=e=>{e.preventDefault();forgotView()};
   $('#f').onsubmit=async e=>{e.preventDefault();$('#er').textContent='';
     const {error}=await sb.auth.signInWithPassword({email:$('#e').value.trim(),password:$('#p').value});
     if(error)$('#er').textContent='Email atau kata sandi salah.';else boot()}
+}
+function forgotView(){
+  authShell(`<h1>Lupa kata sandi</h1><p>Masukkan email admin. Bila terdaftar, tautan untuk membuat kata sandi baru akan dikirim ke email itu.</p>
+  <form id="f"><label for="e">Email</label><input id="e" type="email" autocomplete="username" required>
+  <div class="err" id="er"></div><button class="btn" style="width:100%;justify-content:center;margin-top:.5rem">Kirim tautan pemulihan</button></form>
+  <p style="margin-top:.8rem"><a href="#" id="bk">Kembali masuk</a></p>`);
+  $('#bk').onclick=e=>{e.preventDefault();loginView()};
+  $('#f').onsubmit=async e=>{e.preventDefault();$('#er').textContent='';
+    const {error}=await sb.auth.resetPasswordForEmail($('#e').value.trim(),{redirectTo:location.origin+location.pathname});
+    if(error&&/rate|limit/i.test(error.message)){$('#er').textContent='Terlalu sering meminta tautan. Tunggu beberapa menit lalu coba lagi.';return}
+    authShell(`<h1>Periksa email Anda</h1><p>Bila email itu terdaftar sebagai admin, tautan pemulihan sudah dikirim. Tautan hanya berlaku sebentar dan sekali pakai. Periksa juga folder spam.</p>
+    <p style="margin-top:.8rem"><a href="#" id="bk">Kembali masuk</a></p>`);
+    $('#bk').onclick=ev=>{ev.preventDefault();loginView()}}
+}
+function newPasswordView(){
+  authShell(`<h1>Buat kata sandi baru</h1><p>Minimal 8 karakter. Setelah tersimpan Anda akan diminta masuk lagi beserta kode authenticator.</p>
+  <form id="f"><label for="p1">Kata sandi baru</label><input id="p1" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="p2">Ulangi kata sandi baru</label><input id="p2" type="password" autocomplete="new-password" minlength="8" required>
+  <div class="err" id="er"></div><button class="btn" style="width:100%;justify-content:center;margin-top:.5rem">Simpan kata sandi baru</button></form>`);
+  $('#f').onsubmit=async e=>{e.preventDefault();const er=t=>$('#er').textContent=t;
+    if($('#p1').value.length<8)return er('Kata sandi minimal 8 karakter.');
+    if($('#p1').value!==$('#p2').value)return er('Kedua kata sandi tidak sama.');
+    const {error}=await sb.auth.updateUser({password:$('#p1').value});
+    if(error)return er('Gagal: '+error.message+' Tautan mungkin sudah kedaluwarsa, minta tautan baru dari halaman masuk.');
+    RECOVERY=false;await sb.auth.signOut();location.hash='';
+    loginView('Kata sandi berhasil diganti. Silakan masuk dengan kata sandi baru.')}
 }
 async function mfaEnrollView(){
   const lf=await sb.auth.mfa.listFactors();for(const x of (lf.data?.all||[]))if(x.factor_type==='totp'&&x.status==='unverified')await sb.auth.mfa.unenroll({factorId:x.id});
@@ -732,6 +763,9 @@ function vSettings(){
    <div class="card" style="margin-top:.8rem"><h3>Rekening pembayaran</h3><p style="color:var(--mut);margin:.2rem 0">Tercetak di invoice dan caption WhatsApp.</p><div id="bks">${banks.map(bankRow).join('')}</div><button type="button" class="btn sm sec" id="abk" style="margin-top:.6rem">+ Rekening / e-wallet</button>
    <label for="bnote">Catatan di bagian bawah invoice</label><textarea id="bnote" rows="3">${esc(B.note)}</textarea></div>
    <div class="acts"><button class="btn">Simpan pengaturan</button></div></form>
+   <form id="pwf" style="margin-top:.8rem"><div class="card"><h3>Keamanan akun: ganti kata sandi</h3><p style="color:var(--mut);margin:.2rem 0">Kata sandi baru minimal 8 karakter. Setelah diganti Anda akan diminta memasukkan kode authenticator lagi.</p>
+   <div class="row3"><div><label for="pwc">Kata sandi sekarang</label><input id="pwc" type="password" autocomplete="current-password" required></div><div><label for="pwn">Kata sandi baru</label><input id="pwn" type="password" autocomplete="new-password" minlength="8" required></div><div><label for="pwn2">Ulangi kata sandi baru</label><input id="pwn2" type="password" autocomplete="new-password" minlength="8" required></div></div>
+   <div class="err" id="pwer"></div><div class="acts"><button class="btn">Ganti kata sandi</button></div></div></form>
    <div class="card" style="margin-top:.8rem"><h3>Backup data</h3><p style="color:var(--mut)">Paket gratis Supabase tidak punya backup otomatis. Unduh minimal seminggu sekali dan simpan di Google Drive Anda. File berisi data pelanggan, jadi jangan dibagikan.</p><button class="btn" id="bk">Unduh semua data (.json)</button></div>`;
   const rows=()=>[...document.querySelectorAll('#bks [data-bk]')].map(r=>({bank:$('.bb',r).value.trim(),no:$('.bn',r).value.trim(),an:$('.ba',r).value.trim()}));
   const redraw=a=>{$('#bks').innerHTML=a.map(bankRow).join('');wire()};
@@ -743,9 +777,21 @@ function vSettings(){
     er('');await saveSet('contact',{wa,phone:v('cph'),email:v('cem'),loc:v('clo'),hours:v('chr'),fb:v('cfb'),ig:v('cig'),tagline:v('ctg'),about:$('#cab').value.trim()})};
   $('#sf').onsubmit=async e=>{e.preventDefault();const v=id=>$('#'+id).value.trim();
     await saveSet('biz',{name:v('bname'),tagline:v('btag'),address:v('badr'),wa:v('bwa'),email:v('bem'),ig:v('big'),banks:rows().filter(b=>b.bank&&b.no),note:v('bnote')})};
+  $('#pwf').onsubmit=async e=>{e.preventDefault();const er=t=>$('#pwer').textContent=t;er('');
+    if($('#pwn').value.length<8)return er('Kata sandi baru minimal 8 karakter.');
+    if($('#pwn').value!==$('#pwn2').value)return er('Kedua kata sandi baru tidak sama.');
+    if($('#pwn').value===$('#pwc').value)return er('Kata sandi baru harus berbeda dari yang sekarang.');
+    const {data:{user}}=await sb.auth.getUser();if(!user)return er('Sesi tidak ditemukan, masuk lagi.');
+    const chk=await sb.auth.signInWithPassword({email:user.email,password:$('#pwc').value});
+    if(chk.error)return er('Kata sandi sekarang salah.');
+    const {error}=await sb.auth.updateUser({password:$('#pwn').value});
+    if(error){toast('Gagal ganti kata sandi: '+error.message);boot();return}
+    toast('Kata sandi diganti. Masukkan kode authenticator untuk lanjut.');boot()};
   $('#bk').onclick=()=>{saveBlob(new Blob([JSON.stringify({dibuat:new Date().toISOString(),categories:S.cats,products:S.products,orders:S.orders,payments:S.payments,reviews:S.reviews,expenses:S.expenses,settings:S.settings},null,1)],{type:'application/json'}),'rumahcetak-backup-'+iso(new Date())+'.json')};
 }
 
-sb.auth.onAuthStateChange(ev=>{if(ev==='SIGNED_OUT')loginView()});
+sb.auth.onAuthStateChange(ev=>{
+  if(ev==='PASSWORD_RECOVERY'){RECOVERY=true;newPasswordView()}
+  else if(ev==='SIGNED_OUT'&&!RECOVERY)loginView()});
 boot();
 })();
