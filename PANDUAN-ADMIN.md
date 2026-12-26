@@ -25,13 +25,15 @@ Panel ini belum saya uji dengan Supabase asli, hanya dengan simulasi. Uji pertam
 
 ## 4. Hubungkan web utama (rumahcetak-v9)
 Di `assets/data.js` isi `sb:{url:"…",key:"…"}` dengan Project URL dan kunci anon yang sama, lalu unggah ke repo web utama.
-- Lacak Pesanan, ulasan, rating, dan "terjual" kini dibaca dari Supabase. Apps Script (Code.gs) tidak dipakai lagi.
+- Pesanan Saya, ulasan, rating, dan "terjual" kini dibaca dari Supabase. Apps Script (Code.gs) tidak dipakai lagi.
 - Katalog (kategori dan produk) dibaca dari panel. Jika layanan gagal, web memakai isi data.js sebagai cadangan.
 - Setelah Anda mengubah produk di panel, pengunjung yang membuka web melihat versi baru; halaman dimuat ulang satu kali otomatis.
 - Harga di kalkulator, paket bundling, dan bar promo masih dari data.js (Tahap 2).
 
 ## 5. Pemakaian sehari-hari
-- **Pesanan baru**: klik + Pesanan, kode acak dibuat otomatis, isi data, simpan. Klik **Salin pesan WhatsApp** lalu kirim ke klien.
+- **Pesanan baru**: klik + Pesanan, pilih klien lama atau buat klien baru (nomor WhatsApp yang sama otomatis memakai klien yang sama), isi data, simpan. Klik **Salin pesan WhatsApp** lalu kirim ke klien.
+- **Kode klien**: tiap klien punya satu kode (RC- + 10 karakter) untuk melihat SEMUA progres pesanannya di menu Pesanan Saya web utama, tanpa login/akun. Bagikan kode klien ini, bukan kode pesanan. Kode pesanan tetap ada untuk ulasan per pesanan selesai, dan kode pesanan lama yang sudah terlanjur dibagikan tetap bisa dipakai klien.
+- **Mengaktifkan kode klien (sekali saja)**: unduh backup lengkap dulu, lalu jalankan `sql/migration-20261226-kode-klien.sql` di Supabase SQL Editor. Pesanan lama otomatis dikelompokkan per nomor WhatsApp dan dibuatkan kode klien. Urutan rilis: migration dulu, lalu dashboard, lalu web utama.
 - **Ubah tahap**: Ubah → pilih Tahap. Isian resi/kurir muncul di tahap Dikirim; link muncul di tahap Link aktif / Siap diunduh.
 - **Ulasan**: klien hanya bisa mengulas pesanan berstatus Selesai, satu kode satu ulasan. Tinjau di menu Ulasan, lalu Tampilkan atau Tolak.
 - **Nama produk di pesanan harus sama dengan nama di katalog** agar rating dan "terjual" terhubung.
@@ -39,8 +41,8 @@ Di `assets/data.js` isi `sb:{url:"…",key:"…"}` dengan Project URL dan kunci 
 
 ## Keamanan
 - Hanya akun di tabel `admins` yang bisa membaca atau mengubah pesanan, ulasan, dan keuangan. Alamat subdomain bukan pengaman, aturan di database yang mengunci.
-- Pengunjung web utama hanya bisa memanggil tiga fungsi: lacak satu kode, baca ulasan tampil, kirim ulasan. Nama, WA, harga, dan modal tidak pernah keluar.
-- Kode lacak 6+ karakter acak; jangan pakai kode yang mudah ditebak.
+- Pengunjung web utama hanya bisa memanggil fungsi terbatas: Pesanan Saya dengan kode klien (atau kode pesanan lama), baca ulasan tampil, kirim ulasan. Nama, WA, harga, dan modal tidak pernah keluar. Tidak ada login/akun klien di web utama.
+- Kode klien 10 karakter acak dan kode pesanan 6+ karakter acak; jangan pakai kode yang mudah ditebak.
 
 ## Hal yang perlu diperhatikan
 - Paket gratis Supabase menjeda proyek setelah 7 hari tanpa aktivitas, dan tidak punya backup otomatis. Unduh **Backup** seminggu sekali. Cek ulang kuota dan aturan terbaru di halaman harga Supabase.
